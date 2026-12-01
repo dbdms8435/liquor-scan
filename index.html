@@ -260,16 +260,13 @@ dialog { max-height: calc(100vh - 32px); overflow-y: auto; }
     <p id="storeMsg" role="status"></p>
     <hr>
     <label for="urlInput"><b>구글 시트 연결 주소</b></label>
-    <p class="hint">Apps Script 웹 앱 주소예요(/exec로 끝나요). 비워 두면 데모 데이터를 써요. 주소는 이 폰에만 저장돼요.</p>
+    <p class="hint">Apps Script 웹 앱 주소예요(/exec로 끝나요). 주소는 이 폰에만 저장돼요.</p>
     <input id="urlInput" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
     <p id="setMsg" role="status"></p>
     <div class="row">
       <button class="primary" id="saveUrl" type="button">저장하고 연결 확인</button>
       <button class="ghost" value="close">닫기</button>
     </div>
-    <hr>
-    <p class="hint">데모 데이터: 상품 22개, 입고 71건. 샘플 시트와 같은 가짜 재고예요.</p>
-    <button class="ghost" id="resetDemo" type="button">데모 데이터 처음으로 되돌리기</button>
   </form>
 </dialog>
 
@@ -1232,7 +1229,7 @@ function saveSummary() {
 function storeMsg(cls, text) { const m = $('#storeMsg'); m.className = cls; m.textContent = text; }
 function renderStores() {
   const sel = $('#storeSel');
-  sel.innerHTML = '<option value="">' + (S.url ? '처음 연결한 시트 (술집)' : '데모 데이터 (술집)') + '</option>' +
+  sel.innerHTML = '<option value="">' + '처음 연결한 시트 (술집)' + '</option>' +
     S.stores.map(x => '<option value="' + esc(x.code) + '">' + esc(x.name) + ' · ' + esc(x.concept) + '</option>').join('');
   sel.value = S.store;
   sel.disabled = !S.url;
@@ -1340,7 +1337,7 @@ async function saveUrl() {
   const v = $('#urlInput').value.trim(), msg = $('#setMsg');
   if (v && !/^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)[:/])/.test(v)) { msg.className = 'bad'; msg.textContent = '주소는 https://로 시작해야 해요.'; return; }
   S.url = v; store.set('url', v); renderBadge();
-  msg.className = ''; msg.textContent = v ? '연결 확인 중…' : '데모 데이터를 써요.';
+  msg.className = ''; msg.textContent = v ? '연결 확인 중…' : '';
   if (!v) { S.store = ''; store.set('store', ''); }
   await loadStore();
   renderStores();
@@ -1434,7 +1431,7 @@ $('#storeSel').onchange = async e => {
   storeMsg(r.ok ? 'good' : 'bad', r.ok ? '"' + (S.store ? S.cfg.name : '처음 연결한 시트') + '"로 바꿨어요.' : r.error);
 };
 $('#newStore').onclick = openWizard;
-$('#addItems').onclick = () => { if (!S.url && !confirm('지금은 데모 데이터예요. 데모에 품목을 추가할까요?')) return; openItems(); };
+$('#addItems').onclick = () => { openItems(); };
 $('#wAddType').onclick = () => addTypeRow({ name: '', par: 5, expiry: true });
 $('#wCreate').onclick = createStore;
 $('#iText').oninput = previewItems;
@@ -1443,12 +1440,6 @@ $('#copyLink').onclick = async () => {
   const link = shareLink();
   try { await navigator.clipboard.writeText(link); storeMsg('good', '공유 링크를 복사했어요.'); }
   catch (e) { window.prompt('이 링크를 복사하세요', link); }
-};
-$('#resetDemo').onclick = () => {
-  if (!confirm('데모 데이터를 처음 상태로 되돌릴까요? 데모에서 한 스캔은 지워져요.')) return;
-  demoDb = clone(DEMO_SEED); store.set('demo', demoDb);
-  if (!S.url) loadProducts();
-  $('#setMsg').className = 'good'; $('#setMsg').textContent = '데모 데이터를 되돌렸어요.';
 };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { if (S.camOn) { S.resume = true; stopCamera(); } }
