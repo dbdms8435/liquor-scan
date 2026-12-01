@@ -163,7 +163,28 @@ dialog::backdrop { background: rgba(27,25,22,.55); }
 dialog h2 { margin: 0 0 10px; font-family: var(--serif); font-size: 21px; }
 dialog .hint { margin: 4px 0 8px; color: var(--muted); font-size: 14px; }
 dialog hr { border: 0; border-top: 1px dashed var(--rule); margin: 16px 0; }
-#setMsg { margin: 8px 0 0; font-size: 14px; font-weight: 600; }
+#setMsg, #storeMsg, #iMsg { margin: 8px 0 0; font-size: 14px; font-weight: 600; }
+#storeMsg.good, #iMsg.good { color: var(--ok-ink); }
+#storeMsg.bad, #iMsg.bad { color: var(--red-ink); }
+.row.wrap { flex-wrap: wrap; }
+.row.wrap .ghost { flex: 1; }
+.linkbtn { border: 0; background: none; padding: 0; color: var(--brand); font-weight: 700; text-decoration: underline; min-height: 0; }
+.lbl { display: block; margin: 12px 0 6px; }
+dialog label > b, dialog > form > label { display: block; margin: 10px 0 6px; }
+.concepts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.concepts button { border: 1px solid var(--rule); background: var(--bg); border-radius: 6px; padding: 8px 2px; display: flex;
+  flex-direction: column; align-items: center; gap: 4px; font-size: 13px; min-height: 64px; }
+.concepts button .seal { width: 26px; height: 26px; font-size: 14px; box-shadow: none; }
+.concepts button[aria-checked="true"] { border: 2px solid var(--seal); background: var(--surface); font-weight: 700; }
+.trow { display: grid; grid-template-columns: 1fr 64px auto 36px; gap: 6px; align-items: center; margin-bottom: 6px; }
+.trow input[type="text"], .trow input[type="number"] { min-height: 42px; padding: 6px 8px; }
+.trow .check { font-size: 13px; white-space: nowrap; }
+.trow .check input { width: 18px; height: 18px; }
+.trow .tx { border: 1px solid var(--rule); background: var(--bg); border-radius: 6px; min-height: 42px; font-size: 18px; }
+.ghost.small { min-height: 38px; padding: 6px 12px; font-size: 14px; }
+textarea { width: 100%; border: 1px solid var(--rule); background: var(--surface); border-radius: 6px; padding: 10px 12px;
+  font: 15px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans KR", monospace; color: inherit; resize: vertical; }
+dialog { max-height: calc(100vh - 32px); overflow-y: auto; }
 #setMsg.good { color: var(--ok-ink); }
 #setMsg.bad { color: var(--red-ink); }
 </style>
@@ -172,8 +193,8 @@ dialog hr { border: 0; border-top: 1px dashed var(--rule); margin: 16px 0; }
 
 <header class="top">
   <div class="brand">
-    <span class="seal" aria-hidden="true">酒</span>
-    Liquor Scan
+    <span class="seal" id="seal" aria-hidden="true">酒</span>
+    <span id="brandName">Liquor Scan</span>
   </div>
   <button id="badge" class="badge demo" type="button">데모 데이터</button>
   <button id="openSettings" class="icon-btn" type="button" aria-label="설정">
@@ -184,7 +205,7 @@ dialog hr { border: 0; border-top: 1px dashed var(--rule); margin: 16px 0; }
 <main>
   <div class="seg" role="tablist" aria-label="스캔 종류">
     <button id="tabIn" class="in" type="button" role="tab" aria-selected="false">Scan IN<small>입고됐을 때</small></button>
-    <button id="tabOut" class="out" type="button" role="tab" aria-selected="true">Scan OUT<small>병이 나갈 때</small></button>
+    <button id="tabOut" class="out" type="button" role="tab" aria-selected="true">Scan OUT<small id="outSub">병이 나갈 때</small></button>
   </div>
 
   <section class="cam" aria-label="카메라">
@@ -192,7 +213,7 @@ dialog hr { border: 0; border-top: 1px dashed var(--rule); margin: 16px 0; }
     <div id="reader"></div>
     <div class="cam-idle" id="camIdle">
       <button id="camBtn" class="primary" type="button">카메라 켜기</button>
-      <p id="camMsg">술병의 바코드에 폰 뒷면 카메라를 대 주세요.</p>
+      <p id="camMsg">바코드에 폰 뒷면 카메라를 대 주세요.</p>
     </div>
   </section>
 
@@ -215,11 +236,21 @@ dialog hr { border: 0; border-top: 1px dashed var(--rule); margin: 16px 0; }
   </section>
 </main>
 
-<datalist id="types"><option value="증류주"><option value="청주/약주"><option value="탁주"><option value="과실주"><option value="사케"></datalist>
+<datalist id="types"></datalist>
 
 <dialog id="settings">
   <form method="dialog">
     <h2>설정</h2>
+    <label for="storeSel"><b>가게</b></label>
+    <p class="hint">가게마다 품목과 기록이 따로 저장돼요.</p>
+    <select id="storeSel" aria-label="가게 고르기"></select>
+    <div class="row wrap">
+      <button class="ghost" id="newStore" type="button">새 가게 만들기</button>
+      <button class="ghost" id="addItems" type="button">품목 한꺼번에 추가</button>
+    </div>
+    <p class="hint" id="shareLine" hidden>다른 폰에서 이 가게를 열려면 공유 링크를 보내세요. <button class="linkbtn" id="copyLink" type="button">공유 링크 복사</button></p>
+    <p id="storeMsg" role="status"></p>
+    <hr>
     <label for="urlInput"><b>구글 시트 연결 주소</b></label>
     <p class="hint">Apps Script 웹 앱 주소예요(/exec로 끝나요). 비워 두면 데모 데이터를 써요. 주소는 이 폰에만 저장돼요.</p>
     <input id="urlInput" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
@@ -231,6 +262,43 @@ dialog hr { border: 0; border-top: 1px dashed var(--rule); margin: 16px 0; }
     <hr>
     <p class="hint">데모 데이터: 상품 22개, 입고 44건. 샘플 시트와 같은 가짜 재고예요.</p>
     <button class="ghost" id="resetDemo" type="button">데모 데이터 처음으로 되돌리기</button>
+  </form>
+</dialog>
+
+<dialog id="wizard">
+  <form method="dialog" novalidate>
+    <h2>새 가게 만들기</h2>
+    <p class="hint">컨셉을 고르면 종류와 단위가 채워져요. 모두 고칠 수 있어요.</p>
+    <label for="wName"><b>가게 이름</b></label>
+    <input id="wName" type="text" maxlength="30" placeholder="예: 골목 꽃집" autocomplete="off">
+    <b class="lbl">컨셉</b>
+    <div class="concepts" id="wConcepts" role="radiogroup" aria-label="컨셉"></div>
+    <label for="wUnit"><b>세는 단위</b></label>
+    <input id="wUnit" type="text" maxlength="4" placeholder="개" autocomplete="off">
+    <b class="lbl">품목 종류</b>
+    <p class="hint">종류마다 평소 갖춰 둘 수량(기본 재고)과 유통기한이 있는지 정해요.</p>
+    <div id="wTypes"></div>
+    <button class="ghost small" id="wAddType" type="button">+ 종류 추가</button>
+    <p class="err" id="wErr" hidden></p>
+    <div class="row">
+      <button class="primary" id="wCreate" type="button">가게 만들기</button>
+      <button class="ghost" value="close">취소</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="items">
+  <form method="dialog" novalidate>
+    <h2>품목 한꺼번에 추가</h2>
+    <p class="hint">한 줄에 품목 하나씩 <b>이름, 종류, 기본 재고, 바코드</b> 순서로 적어요. 기본 재고를 비우면 종류의 기본값을 쓰고, 바코드가 없으면 가게 안에서만 쓰는 번호를 만들어요.</p>
+    <textarea id="iText" rows="8" spellcheck="false"></textarea>
+    <p class="hint" id="iPreview"></p>
+    <p class="err" id="iErr" hidden></p>
+    <p id="iMsg" role="status"></p>
+    <div class="row">
+      <button class="primary" id="iSave" type="button">등록</button>
+      <button class="ghost" value="close">닫기</button>
+    </div>
   </form>
 </dialog>
 
@@ -273,19 +341,51 @@ function checkScan(req) {
   const qty = req.qty == null || req.qty === '' ? 1 : Number(req.qty), expiry = req.expiry ? String(req.expiry) : '';
   if (!/^\d{6,14}$/.test(barcode)) return { error: '바코드 형식이 아니에요: ' + (req.barcode || '(빈 칸)') };
   if (inout !== 'IN' && inout !== 'OUT') return { error: 'IN 또는 OUT을 골라 주세요.' };
-  if (!Number.isInteger(qty) || qty < 1 || qty > 999) return { error: '병 수는 1~999 사이의 정수로 넣어 주세요.' };
+  if (!Number.isInteger(qty) || qty < 1 || qty > 999) return { error: '수량은 1~999 사이의 정수로 넣어 주세요.' };
   if (expiry && !/^\d{4}-\d{2}-\d{2}$/.test(expiry)) return { error: '유통기한은 2026-12-31 형식이어야 해요.' };
   return { barcode: barcode, inout: inout, qty: qty, expiry: inout === 'IN' ? expiry : '' };
 }
 function checkProduct(req) {
-  const barcode = cleanCode(req.barcode), name = String(req.name || '').trim(), type = String(req.type || '').trim();
+  const raw = String(req.barcode == null ? '' : req.barcode).trim();
+  const barcode = cleanCode(raw), name = String(req.name || '').trim(), type = String(req.type || '').trim();
   const whole = v => (v == null || v === '' ? NaN : Number(v));
   const par = whole(req.par), low = whole(req.low);
-  if (!/^\d{6,14}$/.test(barcode)) return { error: '바코드 형식이 아니에요: ' + (req.barcode || '(빈 칸)') };
+  if (raw && !/^\d{6,14}$/.test(barcode)) return { error: '바코드 형식이 아니에요: ' + raw };
   if (!name) return { error: '상품 이름을 입력해 주세요.' };
+  if (name.length > 40) return { error: '상품 이름은 40자까지 쓸 수 있어요.' };
   if (!Number.isInteger(par) || par < 0) return { error: '기본 재고는 0 이상의 정수여야 해요.' };
   if (!Number.isInteger(low) || low < 0) return { error: '부족 기준은 0 이상의 정수여야 해요.' };
   return { barcode: barcode, name: name, type: type, par: par, low: low };
+}
+function checkStore(req) {
+  const concepts = ['술집', '카페', '꽃집', '펫샵', '직접 입력'];
+  const name = String(req.name || '').trim(), concept = String(req.concept || '').trim(), unit = String(req.unit || '').trim();
+  const types = Array.isArray(req.types) ? req.types : [];
+  if (!name) return { error: '가게 이름을 입력해 주세요.' };
+  if (name.length > 30) return { error: '가게 이름은 30자까지 쓸 수 있어요.' };
+  if (concepts.indexOf(concept) < 0) return { error: '컨셉을 골라 주세요.' };
+  if (!unit || unit.length > 4) return { error: '단위는 1~4글자로 넣어 주세요 (예: 개, 병, 단).' };
+  if (types.length > 20) return { error: '종류는 20개까지 만들 수 있어요.' };
+  const out = [], seen = {};
+  for (let i = 0; i < types.length; i++) {
+    const t = types[i] || {}, tn = String(t.name || '').trim(), par = t.par === '' || t.par == null ? NaN : Number(t.par);
+    if (!tn) continue;  // empty rows are skipped
+    if (tn.length > 20) return { error: '종류 이름은 20자까지 쓸 수 있어요: ' + tn };
+    if (seen[tn]) return { error: '같은 종류가 두 번 있어요: ' + tn };
+    if (!Number.isInteger(par) || par < 0) return { error: tn + '의 기본 재고는 0 이상의 정수여야 해요.' };
+    seen[tn] = true;
+    out.push({ name: tn, par: par, expiry: !!t.expiry });
+  }
+  return { name: name, concept: concept, unit: unit, types: out };
+}
+// Items without a barcode get an in-store EAN-13 number (200…), so they can still be printed and scanned.
+function internalCode(codes) {
+  let max = 0;
+  codes.forEach(c => { if (/^200\d{10}$/.test(c)) max = Math.max(max, Number(c.slice(3, 12))); });
+  const body = '200' + String(max + 1).padStart(9, '0');
+  let s = 0;
+  for (let i = 0; i < 12; i++) s += Number(body[i]) * (i % 2 ? 3 : 1);
+  return body + ((10 - s % 10) % 10);
 }
 
 // Demo backend: same requests and answers as Code.gs, kept in this phone's storage.
@@ -304,10 +404,28 @@ function demoApi(db, req, today, now) {
   if (req.action === 'addProduct') {
     const c = checkProduct(req);
     if (c.error) return fail(c.error);
-    if (db.products.some(p => p.barcode === c.barcode)) return fail('이미 등록된 바코드예요.', 'exists');
+    const existing = db.products.map(p => p.barcode);
+    if (c.barcode && existing.indexOf(c.barcode) >= 0) return fail('이미 등록된 바코드예요.', 'exists');
+    if (!c.barcode) c.barcode = internalCode(existing);
     const p = { barcode: c.barcode, name: c.name, type: c.type, par: c.par, low: c.low };
     db.products.push(p);
     return { ok: true, product: summarize(db, p, today) };
+  }
+  if (req.action === 'addProducts') {
+    const items = Array.isArray(req.items) ? req.items : [];
+    if (!items.length) return fail('등록할 품목이 없어요.');
+    if (items.length > 300) return fail('한 번에 300개까지 등록할 수 있어요.');
+    const taken = db.products.map(p => p.barcode), list = [];
+    for (let i = 0; i < items.length; i++) {
+      const c = checkProduct(items[i]);
+      if (c.error) return fail((i + 1) + '번째 줄: ' + c.error);
+      if (c.barcode && taken.indexOf(c.barcode) >= 0) return fail((i + 1) + '번째 줄: 이미 등록된 바코드예요.', 'exists');
+      if (!c.barcode) c.barcode = internalCode(taken);
+      taken.push(c.barcode);
+      list.push({ barcode: c.barcode, name: c.name, type: c.type, par: c.par, low: c.low });
+    }
+    list.forEach(p => db.products.push(p));
+    return { ok: true, added: list.length, products: db.products.map(p => summarize(db, p, today)) };
   }
   if (req.action !== 'scan') return fail('알 수 없는 요청: ' + req.action);
   const c = checkScan(req);
@@ -322,7 +440,7 @@ function demoApi(db, req, today, now) {
     takes = [{ id: id, qty: c.qty }];
   } else {
     const plan = planOut(db.deliveries, c.barcode, c.qty);
-    if (plan.short > 0) return fail('시트에는 ' + p.name + ' 재고가 ' + (c.qty - plan.short) + '병만 남아 있어요. Deliveries 탭을 확인해 주세요.', 'short');
+    if (plan.short > 0) return fail('시트에는 ' + p.name + ' 재고가 ' + (c.qty - plan.short) + (db.unit || '병') + '만 남아 있어요. Deliveries 탭을 확인해 주세요.', 'short');
     for (const t of plan.takes) {
       db.deliveries.find(d => d.id === t.id).left -= t.qty;
       db.log.push([now, c.barcode, 'OUT', t.qty, '', t.id]);
@@ -413,7 +531,23 @@ const DEMO_SEED = {
 
 const LIB_URL = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
 const COOLDOWN_MS = 2500;   // the same barcode seen again within this time is ignored (camera reads ~10 times a second)
-const TYPE_PAR = { '증류주': 10, '청주/약주': 5, '탁주': 4, '과실주': 6, '사케': 4 };  // par level for a new product, by type (change it per product in the form)
+// Store concepts: each fills in a seal, a counting unit and item types (name, par level, has an expiry date).
+const CONCEPTS = {
+  '술집': { seal: '酒', unit: '병', example: '서울의 밤, 증류주, 10\n호랑이생막걸리, 탁주, 4', types: [
+    { name: '증류주', par: 10, expiry: false }, { name: '청주/약주', par: 5, expiry: true }, { name: '탁주', par: 4, expiry: true },
+    { name: '과실주', par: 6, expiry: true }, { name: '사케', par: 4, expiry: true }] },
+  '카페': { seal: '茶', unit: '개', example: '우유 1L, 유제품, 6\n바닐라 시럽, 시럽·소스, 3\n원두 1kg, 원두, 4\n종이컵 50입, 일회용품, 20', types: [
+    { name: '유제품', par: 6, expiry: true }, { name: '시럽·소스', par: 3, expiry: true }, { name: '원두', par: 4, expiry: true },
+    { name: '디저트', par: 5, expiry: true }, { name: '일회용품', par: 20, expiry: false }] },
+  '꽃집': { seal: '花', unit: '단', example: '빨간 장미, 절화, 10\n안개꽃, 절화, 5\n몬스테라, 화분, 3\n크라프트 포장지, 포장재, 20', types: [
+    { name: '절화', par: 10, expiry: true }, { name: '소재·그린', par: 5, expiry: true }, { name: '화분', par: 3, expiry: false },
+    { name: '포장재', par: 20, expiry: false }] },
+  '펫샵': { seal: '犬', unit: '개', example: '연어 사료 2kg, 사료, 5\n닭가슴살 육포, 간식, 10\n배변패드 50매, 위생용품, 10', types: [
+    { name: '사료', par: 5, expiry: true }, { name: '간식', par: 10, expiry: true }, { name: '위생용품', par: 10, expiry: false },
+    { name: '장난감', par: 3, expiry: false }] },
+  '직접 입력': { seal: '店', unit: '개', example: '품목 이름, 종류, 5', types: [] },
+};
+const DEMO_CFG = { code: '', name: 'Liquor Scan', concept: '술집', unit: '병', types: CONCEPTS['술집'].types };
 const NEW_LOW = 2;          // low-stock level for a new product
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -425,22 +559,51 @@ const store = {
 };
 
 const S = { mode: store.get('mode', 'OUT') === 'IN' ? 'IN' : 'OUT', url: store.get('url', ''), products: new Map(),
+  store: store.get('store', ''), stores: store.get('stores', []), cfg: DEMO_CFG,
   busy: false, form: false, last: { code: '', t: 0 }, lastReq: null, recent: [], cam: null, camOn: false, resume: false, audio: null };
 let demoDb = store.get('demo', null);
 if (!demoDb || !Array.isArray(demoDb.products) || !Array.isArray(demoDb.deliveries)) demoDb = clone(DEMO_SEED);
 
 // A link like .../index.html#sheet=<web app URL> saves the sheet link on the phone, so it never has to be typed.
+// A store's share link adds &store=<code>.
 (function readHash() {
   const m = /[#&]sheet=([^&]+)/.exec(location.hash);
   if (!m) return;
   S.url = decodeURIComponent(m[1]).trim();
   store.set('url', S.url);
+  const c = /[#&]store=([A-Za-z0-9]{6})/.exec(location.hash);
+  S.store = c ? c[1].toUpperCase() : '';
+  store.set('store', S.store);
   history.replaceState(null, '', location.pathname + location.search);
 })();
+if (!Array.isArray(S.stores)) S.stores = [];
+
+// ---------- store settings: unit, item types ----------
+const U = () => S.cfg.unit || '개';
+// Korean particle after a word: 이/가, 을/를 … (a = after a final consonant)
+function josa(w, a, b) { const c = String(w).charCodeAt(String(w).length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? a : b; }
+const typeOf = name => (S.cfg.types || []).find(t => t.name === String(name || '').trim());
+function applyCfg() {
+  const c = S.cfg, concept = CONCEPTS[c.concept] || CONCEPTS['직접 입력'];
+  $('#brandName').textContent = S.url && S.store ? c.name : 'Liquor Scan';
+  $('#seal').textContent = concept.seal;
+  $('#outSub').textContent = U() + josa(U(), '이', '가') + ' 나갈 때';
+  $('#types').innerHTML = (c.types || []).map(t => '<option value="' + esc(t.name) + '">').join('');
+  setMode(S.mode);
+}
+async function loadStore() {
+  const r = await api({ action: 'store' });
+  S.cfg = r.ok && r.store ? r.store : DEMO_CFG;
+  if (!r.ok && r.code === 'nostore') { S.store = ''; store.set('store', ''); }
+  applyCfg();
+  return r;
+}
 
 // ---------- talking to the sheet (or the demo data) ----------
 async function api(req) {
   if (!S.url) {
+    if (req.action === 'store') return { ok: true, store: DEMO_CFG };
+    if (req.action === 'createStore') return { ok: false, error: '가게를 만들려면 먼저 아래에서 구글 시트 연결 주소를 저장해 주세요.' };
     const now = new Date();
     const r = demoApi(demoDb, req, localISO(now), now.toISOString());
     if (req.action !== 'products') store.set('demo', demoDb);
@@ -450,16 +613,18 @@ async function api(req) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 20000);
   try {
-    const res = req.action === 'products'
-      ? await fetch(S.url + (S.url.includes('?') ? '&' : '?') + 'action=products', { signal: ctl.signal })
+    const isGet = req.action === 'products' || req.action === 'store';
+    const body = req.action === 'createStore' ? req : Object.assign({ store: S.store }, req);
+    const res = isGet
+      ? await fetch(S.url + (S.url.includes('?') ? '&' : '?') + 'action=' + req.action + (S.store ? '&store=' + encodeURIComponent(S.store) : ''), { signal: ctl.signal })
       // text/plain body: no CORS preflight, which Apps Script cannot answer
-      : await fetch(S.url, { method: 'POST', body: JSON.stringify(req), signal: ctl.signal });
+      : await fetch(S.url, { method: 'POST', body: JSON.stringify(body), signal: ctl.signal });
     const text = await res.text();
     try { return JSON.parse(text); } catch (e) {
       return { ok: false, error: '주소가 응답했지만 시트 데이터가 아니에요. 주소가 /exec로 끝나는지, 웹 앱 액세스 권한이 "모든 사용자"인지 확인해 주세요.' };
     }
   } catch (e) {
-    const saved = req.action === 'products' ? '' : ' 저장되지 않았어요.';
+    const saved = req.action === 'products' || req.action === 'store' ? '' : ' 저장되지 않았어요.';
     return { ok: false, offline: true, error: (e.name === 'AbortError' ? '시트 응답이 너무 늦어요.' : '시트에 연결할 수 없어요.') + saved };
   } finally { clearTimeout(timer); }
 }
@@ -533,11 +698,11 @@ function showDone(r) {
   let sub;
   if (r.inout === 'IN') {
     const b = r.batches[0];
-    sub = '입고 ' + esc(b.id) + '로 저장 · ' + (b.expiry ? '유통기한 ' + esc(b.expiry) : '유통기한 없음') + '<br>지금 재고 ' + p.stock + '병';
+    sub = '입고 ' + esc(b.id) + '로 저장 · ' + (b.expiry ? '유통기한 ' + esc(b.expiry) : '유통기한 없음') + '<br>지금 재고 ' + p.stock + U();
   } else {
-    sub = p.stock + '병 남음' + (p.status !== 'LOW' ? ''
-      : p.order > 0 ? ' · <b>재고 부족</b>: ' + p.order + '병 주문하면 기본 재고 ' + p.par + '병'
-      : ' · <b>재고 부족</b> (' + p.low + '병 이하)');
+    sub = p.stock + U() + ' 남음' + (p.status !== 'LOW' ? ''
+      : p.order > 0 ? ' · <b>재고 부족</b>: ' + p.order + U() + ' 주문하면 기본 재고 ' + p.par + U()
+      : ' · <b>재고 부족</b> (' + p.low + U() + ' 이하)');
   }
   setCard(n.level, '<div class="res"><div class="delta">' + (r.inout === 'IN' ? '+' : '−') + r.qty + '</div><div><div class="name">' +
     esc(p.name) + '</div><div class="sub">' + sub + '</div></div></div>' + n.notes.map(t => '<p class="note">' + esc(t) + '</p>').join(''));
@@ -552,32 +717,33 @@ function setCard(cls, html) { const c = $('#card'); c.className = 'card ' + cls;
 function showIdle() {
   S.form = false;
   setCard('idle', '<p>' + (S.mode === 'OUT'
-    ? '병이 테이블로 나갈 때 스캔하세요. 스캔 1번에 1병이 빠지고, 가장 오래된 입고분부터 빠져요.'
-    : '들어온 상품마다 한 병만 스캔하고, 들어온 병 수와 유통기한을 입력하세요.') + '</p>');
+    ? '팔거나 쓸 때 스캔하세요. 스캔 1번에 1' + U() + josa(U(), '이', '가') + ' 빠지고, 가장 오래된 입고분부터 빠져요.'
+    : '들어온 상품마다 한 ' + U() + '만 스캔하고, 들어온 수량과 유통기한을 입력하세요.') + '</p>');
 }
 
 // ---------- IN form (and new product form) ----------
 function openInForm(code, p) {
   S.form = true;
   const isNew = !p;
-  const noExp = !!p && p.type === '증류주';
+  const t = p && typeOf(p.type), noExp = !!t && t.expiry === false;
+  const noExpEx = (S.cfg.types || []).find(x => x.expiry === false);
   const startQty = p && p.order > 0 ? p.order : 1;  // what it takes to get back to the par level
   setCard('', '<form class="form" id="inForm" novalidate>' +
     (isNew
       ? '<h3>새 상품</h3><div class="meta">바코드 ' + esc(code) + '는 아직 등록되지 않았어요. 한 번만 등록하면 돼요.</div>' +
         '<label for="fName">상품 이름</label><input id="fName" type="text" autocomplete="off">' +
-        '<label for="fType">종류</label><input id="fType" type="text" list="types" placeholder="탁주">' +
+        '<label for="fType">종류</label><input id="fType" type="text" list="types" placeholder="' + esc(((S.cfg.types || [])[0] || {}).name || '') + '">' +
         '<div class="two"><div><label for="fPar">기본 재고</label><input id="fPar" type="number" inputmode="numeric" min="0" value=""></div>' +
         '<div><label for="fLow">부족 기준</label><input id="fLow" type="number" inputmode="numeric" min="0" value="' + NEW_LOW + '"></div></div>'
-      : '<h3>' + esc(p.name) + '</h3><div class="meta">' + esc(p.type || '종류 없음') + ' · 지금 재고 ' + p.stock + '병' +
-        (p.par > 0 ? ' · 기본 재고 ' + p.par + '병' : '') + '</div>') +
-    '<label for="fQty">들어온 병 수</label>' +
+      : '<h3>' + esc(p.name) + '</h3><div class="meta">' + esc(p.type || '종류 없음') + ' · 지금 재고 ' + p.stock + U() +
+        (p.par > 0 ? ' · 기본 재고 ' + p.par + U() : '') + '</div>') +
+    '<label for="fQty">들어온 수량 (' + esc(U()) + ')</label>' +
     '<div class="stepper"><button type="button" data-step="-1" aria-label="하나 빼기">−</button>' +
     '<input id="fQty" type="number" inputmode="numeric" min="1" max="999" value="' + startQty + '">' +
     '<button type="button" data-step="1" aria-label="하나 더하기">+</button></div>' +
     '<div class="presets">' + [2, 4, 6, 12].map(n => '<button type="button" data-set="' + n + '">' + n + '</button>').join('') + '</div>' +
     '<label for="fExp">유통기한</label><input id="fExp" type="date"' + (noExp ? ' disabled' : '') + '>' +
-    '<label class="check"><input id="fNoExp" type="checkbox"' + (noExp ? ' checked' : '') + '> 유통기한 없음 (예: 증류주)</label>' +
+    '<label class="check"><input id="fNoExp" type="checkbox"' + (noExp ? ' checked' : '') + '> 유통기한 없음' + (noExpEx ? ' (예: ' + esc(noExpEx.name) + ')' : '') + '</label>' +
     '<p class="err" id="fErr" hidden></p>' +
     '<div class="row"><button class="primary" id="fSave" type="submit">입고 저장</button>' +
     '<button class="ghost" id="fCancel" type="button">취소</button></div></form>');
@@ -596,7 +762,11 @@ function openInForm(code, p) {
     const par = $('#fPar');
     let parTyped = false;
     par.oninput = () => { parTyped = par.value !== ''; };
-    $('#fType').oninput = () => { const v = TYPE_PAR[$('#fType').value.trim()]; if (!parTyped && v != null) par.value = v; };
+    $('#fType').oninput = () => {
+      const tt = typeOf($('#fType').value);
+      if (!parTyped && tt) par.value = tt.par;
+      if (tt) { noE.checked = !tt.expiry; exp.disabled = noE.checked; if (noE.checked) exp.value = ''; }
+    };
   }
   label();
   $('#card').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -607,7 +777,7 @@ function openInForm(code, p) {
     if (S.busy) return;
     err.hidden = true;
     const n = Number(qty.value);
-    if (!Number.isInteger(n) || n < 1 || n > 999) return showErr('병 수는 1~999 사이의 정수로 넣어 주세요.');
+    if (!Number.isInteger(n) || n < 1 || n > 999) return showErr('수량은 1~999 사이의 정수로 넣어 주세요.');
     if (!noE.checked && !exp.value) return showErr('유통기한을 고르거나 "유통기한 없음"에 체크해 주세요.');
     if (exp.value && exp.value < localISO(new Date()) && !pastOk) { pastOk = true; return showErr('이미 지난 날짜예요. 확인해 보고, 맞으면 저장을 한 번 더 누르세요.'); }
     if (isNew) {
@@ -630,17 +800,17 @@ function openInForm(code, p) {
 // ---------- lists ----------
 function renderStock(flashCode) {
   const ul = $('#stock');
-  if (!S.products.size) { ul.innerHTML = '<li><span class="empty">아직 상품이 없어요. Scan IN으로 한 병을 스캔해서 등록하세요.</span></li>'; return; }
+  if (!S.products.size) { ul.innerHTML = '<li><span class="empty">아직 품목이 없어요. ⚙ > 품목 한꺼번에 추가로 등록하거나, Scan IN으로 바코드를 스캔해서 등록하세요.</span></li>'; return; }
   ul.innerHTML = [...S.products.values()].map(p => {
     const chips = (p.status === 'LOW' ? '<span class="chip red">재고 부족</span>' : '') +
-      (p.soon > 0 ? '<span class="chip amber">' + p.soon + '병 7일 안에 만료</span>' : '') +
-      (p.expired > 0 ? '<span class="chip red">' + p.expired + '병 만료</span>' : '');
+      (p.soon > 0 ? '<span class="chip amber">' + p.soon + U() + ' 7일 안에 만료</span>' : '') +
+      (p.expired > 0 ? '<span class="chip red">' + p.expired + U() + ' 만료</span>' : '');
     const cls = [p.barcode === flashCode ? 'flash' : '', p.status === 'LOW' ? 'low' : ''].filter(Boolean).join(' ');
     const fill = p.par > 0 ? Math.min(1, Math.max(0, p.stock / p.par)) : 0;
     return '<li data-code="' + esc(p.barcode) + '"' + (cls ? ' class="' + cls + '"' : '') + '>' +
       '<div class="pn">' + esc(p.name) + '<span class="ty">' + esc(p.type) + '</span></div>' +
       (p.par > 0 ? '<div class="gauge" aria-hidden="true"><i style="--f:' + fill.toFixed(3) + '"></i></div>' : '') +
-      '<div class="num">' + p.stock + '<small>' + (p.par > 0 ? '기본 ' + p.par : '병') + '</small></div><div class="chips">' + chips + '</div></li>';
+      '<div class="num">' + p.stock + '<small>' + (p.par > 0 ? '기본 ' + p.par : U()) + '</small></div><div class="chips">' + chips + '</div></li>';
   }).join('');
 }
 
@@ -671,7 +841,7 @@ function setMode(m) {
   document.body.className = m === 'IN' ? 'in' : 'out';
   $('#tabIn').setAttribute('aria-selected', String(m === 'IN'));
   $('#tabOut').setAttribute('aria-selected', String(m === 'OUT'));
-  $('#camTag').textContent = m === 'IN' ? 'IN · 스캔 후 병 수와 유통기한 입력' : 'OUT · 스캔 1번에 1병';
+  $('#camTag').textContent = m === 'IN' ? 'IN · 스캔 후 수량과 유통기한 입력' : 'OUT · 스캔 1번에 1' + U();
   S.last = { code: '', t: 0 };
   showIdle();
 }
@@ -684,13 +854,127 @@ function renderBadge() {
 function openSettings() {
   $('#urlInput').value = S.url;
   $('#setMsg').textContent = ''; $('#setMsg').className = '';
-  $('#settings').showModal();
+  storeMsg('', '');
+  renderStores();
+  if (!$('#settings').open) $('#settings').showModal();
+}
+
+// ---------- stores: pick, create, add items ----------
+function storeMsg(cls, text) { const m = $('#storeMsg'); m.className = cls; m.textContent = text; }
+function renderStores() {
+  const sel = $('#storeSel');
+  sel.innerHTML = '<option value="">' + (S.url ? '처음 연결한 시트 (술집)' : '데모 데이터 (술집)') + '</option>' +
+    S.stores.map(x => '<option value="' + esc(x.code) + '">' + esc(x.name) + ' · ' + esc(x.concept) + '</option>').join('');
+  sel.value = S.store;
+  sel.disabled = !S.url;
+  $('#shareLine').hidden = !(S.url && S.store);
+}
+function rememberStore(st) {
+  S.stores = S.stores.filter(x => x.code !== st.code).concat([{ code: st.code, name: st.name, concept: st.concept }]);
+  store.set('stores', S.stores);
+}
+async function switchStore(code) {
+  S.store = code; store.set('store', code);
+  S.recent = []; $('#recent').innerHTML = '<li><span class="empty">아직 스캔 기록이 없어요.</span></li>';
+  $('#stock').innerHTML = '<li><span class="empty">불러오는 중…</span></li>';
+  const r = await loadStore();
+  if (r.ok && S.store) rememberStore(r.store);
+  renderStores();
+  const q = await loadProducts();
+  return r.ok ? q : r;
+}
+function shareLink() {
+  return location.origin + location.pathname + '#sheet=' + S.url + '&store=' + S.store;
+}
+
+function openWizard() {
+  if (!S.url) return storeMsg('bad', '가게를 만들려면 먼저 아래에서 구글 시트 연결 주소를 저장해 주세요.');
+  $('#wName').value = ''; $('#wErr').hidden = true;
+  $('#wConcepts').innerHTML = Object.keys(CONCEPTS).map(k => '<button type="button" role="radio" aria-checked="false" data-concept="' + esc(k) + '">' +
+    '<span class="seal" aria-hidden="true">' + CONCEPTS[k].seal + '</span>' + esc(k) + '</button>').join('');
+  $('#wConcepts').querySelectorAll('button').forEach(b => b.onclick = () => pickConcept(b.dataset.concept));
+  pickConcept('카페');
+  $('#wizard').showModal();
+}
+function pickConcept(k) {
+  $('#wConcepts').querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.concept === k)));
+  $('#wConcepts').dataset.value = k;
+  $('#wUnit').value = CONCEPTS[k].unit;
+  const types = CONCEPTS[k].types.length ? CONCEPTS[k].types : [{ name: '', par: 5, expiry: true }];
+  $('#wTypes').innerHTML = '';
+  types.forEach(addTypeRow);
+}
+function addTypeRow(t) {
+  const row = document.createElement('div');
+  row.className = 'trow';
+  row.innerHTML = '<input class="tn" type="text" maxlength="20" placeholder="종류 이름" aria-label="종류 이름" value="' + esc(t.name) + '">' +
+    '<input class="tp" type="number" inputmode="numeric" min="0" aria-label="기본 재고" value="' + esc(t.par) + '">' +
+    '<label class="check"><input class="te" type="checkbox"' + (t.expiry ? ' checked' : '') + '> 유통기한</label>' +
+    '<button class="tx" type="button" aria-label="이 종류 지우기">×</button>';
+  row.querySelector('.tx').onclick = () => row.remove();
+  $('#wTypes').appendChild(row);
+}
+async function createStore() {
+  const err = $('#wErr'), btn = $('#wCreate');
+  const req = { action: 'createStore', name: $('#wName').value, concept: $('#wConcepts').dataset.value, unit: $('#wUnit').value,
+    types: [...$('#wTypes').querySelectorAll('.trow')].map(r => ({ name: r.querySelector('.tn').value, par: r.querySelector('.tp').value, expiry: r.querySelector('.te').checked })) };
+  const c = checkStore(req);
+  if (c.error) { err.textContent = c.error; err.hidden = false; return; }
+  err.hidden = true; btn.disabled = true; btn.textContent = '가게를 만드는 중… (10초쯤 걸려요)';
+  const r = await api(req);
+  btn.disabled = false; btn.textContent = '가게 만들기';
+  if (!r.ok) { err.textContent = r.error; err.hidden = false; return; }
+  rememberStore(r.store);
+  $('#wizard').close();
+  await switchStore(r.store.code);
+  storeMsg('good', '"' + r.store.name + '" 가게를 만들었어요. 이제 품목을 추가하세요.');
+  openItems();
+}
+
+function openItems() {
+  $('#iText').value = ''; $('#iErr').hidden = true; $('#iMsg').textContent = ''; $('#iMsg').className = '';
+  $('#iText').placeholder = (CONCEPTS[S.cfg.concept] || CONCEPTS['직접 입력']).example;
+  previewItems();
+  $('#items').showModal();
+}
+function parseItems(text) {
+  return text.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
+    const f = l.split(/\t|,/).map(x => x.trim());
+    const t = typeOf(f[1]);
+    const par = f[2] !== undefined && f[2] !== '' ? f[2] : (t ? t.par : 5);
+    return { name: f[0], type: f[1] || '', par: par, low: NEW_LOW, barcode: f[3] || '' };
+  });
+}
+function previewItems() {
+  const items = parseItems($('#iText').value);
+  const unknown = [...new Set(items.map(x => x.type).filter(t => t && !typeOf(t)))];
+  $('#iPreview').textContent = items.length
+    ? '품목 ' + items.length + '개를 읽었어요.' + (unknown.length ? ' 종류 목록에 없는 종류: ' + unknown.join(', ') + ' (그대로 등록돼요)' : '')
+    : '예시처럼 한 줄에 하나씩 적어 주세요.';
+}
+async function saveItems() {
+  const err = $('#iErr'), btn = $('#iSave'), items = parseItems($('#iText').value);
+  if (!items.length) { err.textContent = '등록할 품목을 적어 주세요.'; err.hidden = false; return; }
+  for (let i = 0; i < items.length; i++) {
+    const c = checkProduct(items[i]);
+    if (c.error) { err.textContent = (i + 1) + '번째 줄: ' + c.error; err.hidden = false; return; }
+  }
+  err.hidden = true; btn.disabled = true; btn.textContent = '등록 중…';
+  const r = await api({ action: 'addProducts', items: items });
+  btn.disabled = false; btn.textContent = '등록';
+  if (!r.ok) { err.textContent = r.error; err.hidden = false; return; }
+  $('#iText').value = ''; previewItems();
+  $('#iMsg').className = 'good'; $('#iMsg').textContent = '품목 ' + r.added + '개를 등록했어요.';
+  await loadProducts();
 }
 async function saveUrl() {
   const v = $('#urlInput').value.trim(), msg = $('#setMsg');
   if (v && !/^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)[:/])/.test(v)) { msg.className = 'bad'; msg.textContent = '주소는 https://로 시작해야 해요.'; return; }
   S.url = v; store.set('url', v); renderBadge();
   msg.className = ''; msg.textContent = v ? '연결 확인 중…' : '데모 데이터를 써요.';
+  if (!v) { S.store = ''; store.set('store', ''); }
+  await loadStore();
+  renderStores();
   const r = await loadProducts();
   if (!v) return;
   msg.className = r.ok ? 'good' : 'bad';
@@ -770,6 +1054,22 @@ $('#refresh').onclick = () => loadProducts();
 $('#badge').onclick = openSettings;
 $('#openSettings').onclick = openSettings;
 $('#saveUrl').onclick = saveUrl;
+$('#storeSel').onchange = async e => {
+  storeMsg('', '가게를 불러오는 중…');
+  const r = await switchStore(e.target.value);
+  storeMsg(r.ok ? 'good' : 'bad', r.ok ? '"' + (S.store ? S.cfg.name : '처음 연결한 시트') + '"로 바꿨어요.' : r.error);
+};
+$('#newStore').onclick = openWizard;
+$('#addItems').onclick = () => { if (!S.url && !confirm('지금은 데모 데이터예요. 데모에 품목을 추가할까요?')) return; openItems(); };
+$('#wAddType').onclick = () => addTypeRow({ name: '', par: 5, expiry: true });
+$('#wCreate').onclick = createStore;
+$('#iText').oninput = previewItems;
+$('#iSave').onclick = saveItems;
+$('#copyLink').onclick = async () => {
+  const link = shareLink();
+  try { await navigator.clipboard.writeText(link); storeMsg('good', '공유 링크를 복사했어요.'); }
+  catch (e) { window.prompt('이 링크를 복사하세요', link); }
+};
 $('#resetDemo').onclick = () => {
   if (!confirm('데모 데이터를 처음 상태로 되돌릴까요? 데모에서 한 스캔은 지워져요.')) return;
   demoDb = clone(DEMO_SEED); store.set('demo', demoDb);
@@ -783,7 +1083,7 @@ document.addEventListener('visibilitychange', () => {
 
 setMode(S.mode);
 renderBadge();
-loadProducts().then(r => { if (!r.ok) showError('상품 목록을 불러오지 못했어요: ' + r.error, false); });
+loadStore().then(() => loadProducts()).then(r => { if (!r.ok) showError('상품 목록을 불러오지 못했어요: ' + r.error, false); });
 loadLib().catch(() => {});
 </script>
 </body>
