@@ -163,7 +163,15 @@ dialog::backdrop { background: rgba(27,25,22,.55); }
 dialog h2 { margin: 0 0 10px; font-family: var(--serif); font-size: 21px; }
 dialog .hint { margin: 4px 0 8px; color: var(--muted); font-size: 14px; }
 dialog hr { border: 0; border-top: 1px dashed var(--rule); margin: 16px 0; }
-#setMsg, #storeMsg, #iMsg { margin: 8px 0 0; font-size: 14px; font-weight: 600; }
+.head-btns { display: flex; gap: 6px; }
+.ghost.seal-btn { border-color: var(--seal); color: var(--seal); font-weight: 700; }
+.sum-date { display: flex; align-items: center; gap: 10px; margin: 6px 0 8px; }
+.sum-date label b { margin: 0; }
+.sum-date input { flex: 1; }
+#sText { min-height: 300px; font-size: 14px; }
+#sMsg.good { color: var(--ok-ink); }
+#sMsg.bad { color: var(--red-ink); }
+#setMsg, #storeMsg, #iMsg, #sMsg { margin: 8px 0 0; font-size: 14px; font-weight: 600; }
 #storeMsg.good, #iMsg.good { color: var(--ok-ink); }
 #storeMsg.bad, #iMsg.bad { color: var(--red-ink); }
 .row.wrap { flex-wrap: wrap; }
@@ -226,7 +234,7 @@ dialog { max-height: calc(100vh - 32px); overflow-y: auto; }
   <section id="card" class="card idle" aria-live="polite"></section>
 
   <section class="panel" aria-labelledby="stockTitle">
-    <div class="panel-head"><h2 id="stockTitle">현재 재고</h2><button class="ghost" id="refresh" type="button">새로고침</button></div>
+    <div class="panel-head"><h2 id="stockTitle">현재 재고</h2><div class="head-btns"><button class="ghost seal-btn" id="openSummary" type="button">하루 요약</button><button class="ghost" id="refresh" type="button">새로고침</button></div></div>
     <ul class="list" id="stock"><li><span class="empty">불러오는 중…</span></li></ul>
   </section>
 
@@ -287,6 +295,22 @@ dialog { max-height: calc(100vh - 32px); overflow-y: auto; }
   </form>
 </dialog>
 
+<dialog id="summary">
+  <form method="dialog" novalidate>
+    <h2>하루 요약</h2>
+    <p class="hint">그날 나간 것, 들어온 것, 재고 부족과 유통기한을 글로 정리해요. 복사해서 카톡이나 메모에 붙여 넣으세요.</p>
+    <div class="sum-date"><label for="sDate"><b>날짜</b></label><input id="sDate" type="date"></div>
+    <textarea id="sText" rows="14" readonly spellcheck="false" aria-label="하루 요약"></textarea>
+    <p id="sMsg" role="status"></p>
+    <div class="row wrap">
+      <button class="primary" id="sCopy" type="button">복사</button>
+      <button class="ghost" id="sShare" type="button">공유</button>
+      <button class="ghost" id="sSave" type="button">파일로 저장</button>
+      <button class="ghost" value="close">닫기</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="items">
   <form method="dialog" novalidate>
     <h2>품목 한꺼번에 추가</h2>
@@ -331,6 +355,34 @@ function planOut(deliveries, barcode, qty) {
   }
   return { takes: takes, short: need };
 }
+function buildSummary(products, rows, date) {
+  // rows: [{ time: 'yyyy-mm-dd hh:mm…', barcode, inout, qty, expiry, id }] from the Scan log
+  const day = rows.filter(r => String(r.time).slice(0, 10) === date);
+  const nameOf = code => { const p = products.find(x => x.barcode === code); return p ? p.name : code; };
+  const sum = (inout) => {
+    const m = {};
+    day.filter(r => r.inout === inout).forEach(r => {
+      const k = r.barcode;
+      if (!m[k]) m[k] = { barcode: k, name: nameOf(k), qty: 0, ids: [] };
+      m[k].qty += Number(r.qty) || 0;
+      if (r.id && m[k].ids.indexOf(r.id) < 0) m[k].ids.push(r.id);
+    });
+    return Object.keys(m).map(k => m[k]).sort((a, b) => b.qty - a.qty || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  };
+  const out = sum('OUT'), inn = sum('IN');
+  const total = list => list.reduce((t, x) => t + x.qty, 0);
+  const times = day.map(r => String(r.time).slice(11, 16)).filter(Boolean).sort();
+  const byOrder = (a, b) => b.order - a.order || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+  return {
+    date: date, scans: day.length, first: times[0] || '', last: times[times.length - 1] || '',
+    out: out, outTotal: total(out), in: inn, inTotal: total(inn),
+    low: products.filter(p => p.status === 'LOW').map(p => ({ name: p.name, stock: p.stock, par: p.par, order: p.order })).sort(byOrder),
+    expired: products.filter(p => p.expired > 0).map(p => ({ name: p.name, qty: p.expired })),
+    soon: products.filter(p => p.soon > 0).map(p => ({ name: p.name, qty: p.soon })),
+    orderTotal: products.reduce((t, p) => t + (p.order || 0), 0),
+  };
+}
+
 function nextDeliveryId(deliveries) {
   let max = 0;
   for (const d of deliveries) { const m = /^D(\d+)$/i.exec(String(d.id).trim()); if (m) max = Math.max(max, Number(m[1])); }
@@ -401,6 +453,11 @@ function summarize(db, p, today) {
 function demoApi(db, req, today, now) {
   const fail = (error, code) => ({ ok: false, error: error, code: code || '' });
   if (req.action === 'products') return { ok: true, products: db.products.map(p => summarize(db, p, today)) };
+  if (req.action === 'summary') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(req.date || ''))) return fail('날짜는 2026-12-01 형식이어야 해요.');
+    const rows = db.log.map(x => ({ time: String(x[0]), barcode: x[1], inout: x[2], qty: x[3], expiry: x[4], id: x[5] }));
+    return { ok: true, summary: buildSummary(db.products.map(p => summarize(db, p, today)), rows, String(req.date)) };
+  }
   if (req.action === 'addProduct') {
     const c = checkProduct(req);
     if (c.error) return fail(c.error);
@@ -605,18 +662,19 @@ async function api(req) {
     if (req.action === 'store') return { ok: true, store: DEMO_CFG };
     if (req.action === 'createStore') return { ok: false, error: '가게를 만들려면 먼저 아래에서 구글 시트 연결 주소를 저장해 주세요.' };
     const now = new Date();
-    const r = demoApi(demoDb, req, localISO(now), now.toISOString());
-    if (req.action !== 'products') store.set('demo', demoDb);
+    const z = n => String(n).padStart(2, '0');
+    const r = demoApi(demoDb, req, localISO(now), localISO(now) + ' ' + z(now.getHours()) + ':' + z(now.getMinutes()) + ':' + z(now.getSeconds()));
+    if (req.action !== 'products' && req.action !== 'summary') store.set('demo', demoDb);
     await sleep(150);
     return r;
   }
+  const isGet = req.action === 'products' || req.action === 'store' || req.action === 'summary';
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 20000);
   try {
-    const isGet = req.action === 'products' || req.action === 'store';
     const body = req.action === 'createStore' ? req : Object.assign({ store: S.store }, req);
     const res = isGet
-      ? await fetch(S.url + (S.url.includes('?') ? '&' : '?') + 'action=' + req.action + (S.store ? '&store=' + encodeURIComponent(S.store) : ''), { signal: ctl.signal })
+      ? await fetch(S.url + (S.url.includes('?') ? '&' : '?') + 'action=' + req.action + (req.date ? '&date=' + req.date : '') + (S.store ? '&store=' + encodeURIComponent(S.store) : ''), { signal: ctl.signal })
       // text/plain body: no CORS preflight, which Apps Script cannot answer
       : await fetch(S.url, { method: 'POST', body: JSON.stringify(body), signal: ctl.signal });
     const text = await res.text();
@@ -624,7 +682,7 @@ async function api(req) {
       return { ok: false, error: '주소가 응답했지만 시트 데이터가 아니에요. 주소가 /exec로 끝나는지, 웹 앱 액세스 권한이 "모든 사용자"인지 확인해 주세요.' };
     }
   } catch (e) {
-    const saved = req.action === 'products' || req.action === 'store' ? '' : ' 저장되지 않았어요.';
+    const saved = isGet ? '' : ' 저장되지 않았어요.';
     return { ok: false, offline: true, error: (e.name === 'AbortError' ? '시트 응답이 너무 늦어요.' : '시트에 연결할 수 없어요.') + saved };
   } finally { clearTimeout(timer); }
 }
@@ -859,6 +917,59 @@ function openSettings() {
   if (!$('#settings').open) $('#settings').showModal();
 }
 
+// ---------- daily summary ----------
+const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+function formatSummary(sm) {
+  const u = U(), d = new Date(sm.date + 'T00:00:00');
+  const title = (S.url && S.store ? S.cfg.name : '술 재고') + ' · ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일 (' + WEEK[d.getDay()] + ') 요약';
+  const L = [title, sm.scans ? '스캔 ' + sm.scans + '건 · ' + sm.first + '~' + sm.last : '이날 스캔 기록이 없어요.', ''];
+  L.push('■ 나간 것 ' + sm.outTotal + u);
+  sm.out.forEach(x => L.push('- ' + x.name + ' ' + x.qty + u));
+  if (!sm.out.length) L.push('- 없음');
+  L.push('', '■ 들어온 것 ' + sm.inTotal + u);
+  sm.in.forEach(x => L.push('- ' + x.name + ' +' + x.qty + u + (x.ids.length ? ' (' + x.ids.join(', ') + ')' : '')));
+  if (!sm.in.length) L.push('- 없음');
+  L.push('', '■ 재고 부족 ' + sm.low.length + '개 (지금 기준)');
+  sm.low.forEach(x => L.push('- ' + x.name + ' ' + x.stock + '/' + x.par + u + (x.order > 0 ? ' → ' + x.order + u + ' 주문' : '')));
+  if (!sm.low.length) L.push('- 없음');
+  if (sm.expired.length) { L.push('', '■ 유통기한 지남 (진열대 확인)'); sm.expired.forEach(x => L.push('- ' + x.name + ' ' + x.qty + u)); }
+  if (sm.soon.length) { L.push('', '■ 7일 안에 만료'); sm.soon.forEach(x => L.push('- ' + x.name + ' ' + x.qty + u)); }
+  L.push('', '기본 재고까지 채우려면 모두 ' + sm.orderTotal + u + ' 주문하면 돼요.');
+  return L.join('\n');
+}
+function sumMsg(cls, text) { const m = $('#sMsg'); m.className = cls; m.textContent = text; }
+async function makeSummary() {
+  const date = $('#sDate').value;
+  if (!date) return;
+  $('#sText').value = '요약을 만드는 중…'; sumMsg('', '');
+  const r = await api({ action: 'summary', date: date });
+  if (!r.ok) { $('#sText').value = ''; return sumMsg('bad', r.error); }
+  $('#sText').value = formatSummary(r.summary);
+}
+function openSummary() {
+  if (!$('#sDate').value) $('#sDate').value = localISO(new Date());
+  $('#sShare').hidden = !navigator.share;
+  $('#summary').showModal();
+  makeSummary();
+}
+async function copySummary() {
+  const t = $('#sText').value;
+  try { await navigator.clipboard.writeText(t); sumMsg('good', '요약을 복사했어요.'); }
+  catch (e) { $('#sText').select(); sumMsg('', '글이 선택됐어요. 길게 눌러 복사하세요.'); }
+}
+async function shareSummary() {
+  try { await navigator.share({ title: '하루 요약', text: $('#sText').value }); } catch (e) { /* closed the share sheet */ }
+}
+function saveSummary() {
+  const blob = new Blob([$('#sText').value + '\n'], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '요약_' + $('#sDate').value + '.txt';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  sumMsg('good', '파일로 저장했어요.');
+}
+
 // ---------- stores: pick, create, add items ----------
 function storeMsg(cls, text) { const m = $('#storeMsg'); m.className = cls; m.textContent = text; }
 function renderStores() {
@@ -1051,6 +1162,11 @@ $('#camBtn').onclick = startCamera;
 $('#manual').onsubmit = e => { e.preventDefault(); unlockAudio(); const v = $('#codeInput').value; $('#codeInput').value = ''; handleCode(v, 'manual'); };
 $('#pick').onchange = e => { const v = e.target.value; e.target.value = ''; unlockAudio(); handleCode(v, 'pick'); };
 $('#refresh').onclick = () => loadProducts();
+$('#openSummary').onclick = openSummary;
+$('#sDate').onchange = makeSummary;
+$('#sCopy').onclick = copySummary;
+$('#sShare').onclick = shareSummary;
+$('#sSave').onclick = saveSummary;
 $('#badge').onclick = openSettings;
 $('#openSettings').onclick = openSettings;
 $('#saveUrl').onclick = saveUrl;
